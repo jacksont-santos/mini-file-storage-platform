@@ -1,21 +1,10 @@
-# Mini S3 — V5
+# Mini S3
 
-A V5 prepara a execução da V4 para desenvolvimento e produção com imagens multi-stage, frontend servido por Nginx, serviços de dados externos em produção, lint e CI para PRs em `main`. HLS, FFmpeg, multipart e HTTP Range continuam com os contratos da V4. Consulte também os [resultados e limites da validação](docs/V5-VALIDATION.md).
+O Mini S3 é uma plataforma de armazenamento de objetos e streaming de vídeo. A API permite organizar arquivos em buckets, consultar metadados, retomar uploads multipart e baixar trechos de arquivos com HTTP Range.
 
-**Comece pelo [guia de execução e implantação da V5](docs/V5-DEPLOYMENT.md)**: configuração, comandos Docker, testes isolados, encerramento e GitHub Actions. As seções abaixo preservam a documentação funcional e o histórico V1–V4. Para integração, use `compose.test.yaml` ou `.env.test` com `NODE_ENV=test` e `INTEGRATION_TESTS=1`; não use o banco de produção.
+O MinIO guarda os arquivos e o PostgreSQL registra os metadados. Um worker processa vídeos com FFmpeg e gera playlists HLS para reprodução adaptativa. Na interface React, você pode explorar a biblioteca de vídeos e acompanhar as requisições no Streaming Lab.
 
-Plataforma de armazenamento de objetos para estudo e portfólio, com buckets lógicos, envio de arquivos, consultas de metadados, transferências por streaming, HTTP Range, uploads multipart retomáveis e processamento de vídeos em HLS.
-
-O PostgreSQL armazena os metadados, e o MinIO armazena os arquivos. A interface React oferece uma biblioteca de vídeos e um laboratório de streaming. Os comandos, identificadores da API e nomes dos controles da interface são preservados neste README.
-
-## Evolução
-
-- **V1:** buckets, metadados, upload por formulário e download.
-- **V2:** streaming, HTTP Range, multipart retomável e cliente web de arquivos.
-- **V3:** biblioteca de vídeos em React e Streaming Lab com diagnósticos.
-- **V4:** processamento assíncrono com FFmpeg, HLS sob demanda e qualidade adaptativa.
-
-Os contratos de armazenamento, multipart, download do original e Range das versões anteriores continuam disponíveis.
+Para começar, siga as [instruções de execução local](#como-executar). Consulte também a [configuração do ambiente](#configuração-do-ambiente) e os [testes de validação](#testes-e-validação).
 
 ## Tecnologias e requisitos
 
@@ -50,7 +39,7 @@ docker compose up -d --build worker
 npm run start:dev
 ```
 
-Aguarde os serviços estarem disponíveis antes de aplicar as migrações e iniciar a API. As migrações preservam os objetos existentes; a V4 acrescenta uma tabela e um enum.
+Aguarde os serviços estarem disponíveis antes de aplicar as migrações e iniciar a API. As migrações preservam os objetos existentes.
 
 Em outro terminal, também na raiz:
 
@@ -137,7 +126,7 @@ Os buckets lógicos ficam no PostgreSQL. Os arquivos usam um único bucket físi
 
 O SHA-256 é salvo como 64 caracteres hexadecimais minúsculos e não provoca deduplicação.
 
-Os serviços dependem de `StorageProvider`, definido em `src/storage/storage.provider.ts`: `upload(Buffer)` mantém a V1; `uploadStream(Readable)` atende arquivos grandes; download e Range retornam `Readable`; `stat` retorna tamanho; as operações multipart encapsulam o provedor nativo.
+A interface `StorageProvider`, definida em `src/storage/storage.provider.ts`, oferece `upload(Buffer)` para arquivos em memória e `uploadStream(Readable)` para transferências por streaming. Downloads completos e parciais retornam um `Readable`. O método `stat` informa o tamanho do objeto. As operações multipart encapsulam as chamadas nativas do provedor.
 
 O `MinioStorageProvider` cria o bucket físico na inicialização, se necessário, e usa `putObject`, `getObject` e a remoção idempotente `removeObject`. A inicialização falha se PostgreSQL ou MinIO estiverem indisponíveis.
 
@@ -163,7 +152,6 @@ prisma/
 docker/minio/    Build do MinIO a partir do código-fonte
 scripts/         Demonstrações e validações
 test/            Testes unitários, HTTP e de integração
-docs/            Registros de validação
 ```
 
 ### Modelo de dados e migrações
@@ -179,11 +167,11 @@ Os modelos completos estão em [`prisma/schema.prisma`](prisma/schema.prisma).
 
 Um bucket possui vários objetos. `(bucketId, key)` é único. A chave estrangeira usa `ON DELETE RESTRICT`, impedindo atomicamente a exclusão de buckets com objetos, inclusive durante uploads concorrentes. Uma restrição impede tamanhos negativos. Listagens ordenam por `createdAt` e depois `id`; itens e contagem usam a mesma transação repeatable read.
 
-A migração `20260923000100_v2` amplia `StorageObject.size` para BIGINT sem remover dados. Os tamanhos na API continuam como números JSON, exatos até o limite configurável de 5 TiB. A V1 usava INTEGER, limitado a 2.147.483.647 bytes, e upload completo em Buffer; a V2 acrescentou streaming sem remover o POST legado.
+O campo `StorageObject.size` usa `BIGINT`. A API retorna o tamanho em bytes como número JSON, com precisão até o limite configurável de 5 TiB.
 
 Aplique migrações com `npm run prisma:migrate`. Para alterar o schema em desenvolvimento, use `npm run prisma:dev -- --name NAME`, versione a migração e regenere o cliente. A instalação normal não exige `db push` nem reset do banco. No Windows, pare o processo Node antes de regenerar o Prisma caso sua DLL esteja bloqueada.
 
-## V4: processamento de vídeos em HLS
+## Processamento de vídeos em HLS
 
 ```text
 Upload → StorageProvider (original) + PostgreSQL (PENDING, gravação atômica)
@@ -199,7 +187,7 @@ Upload → StorageProvider (original) + PostgreSQL (PENDING, gravação atômica
                                      HLS nativo / hls.js ABR
 ```
 
-Envie um MP4 pela biblioteca e abra o **Streaming Lab**. O estado é consultado a cada dois segundos. Após o processamento, o vídeo usa HLS se esse modo estiver selecionado. **Original / HTTP Range** permite comparar com a reprodução da V3. Vídeos antigos oferecem **Generate HLS for this video**.
+Envie um MP4 pela biblioteca e abra o **Streaming Lab**. O estado é consultado a cada dois segundos. Após o processamento, o vídeo usa HLS se esse modo estiver selecionado. **Original / HTTP Range** reproduz o arquivo original. Para gerar as playlists de um vídeo sem HLS, selecione **Generate HLS for this video**.
 
 ### Conceitos e perfis
 
@@ -221,7 +209,7 @@ Selecione **HLS engine → hls.js · quality controls and ABR diagnostics** para
 | Endpoint                                       | Finalidade                                                                        |
 | ---------------------------------------------- | --------------------------------------------------------------------------------- |
 | `GET /objects/:id/video-processing`            | Estado, tentativas, metadados, qualidades, datas, erro e URL principal            |
-| `POST /objects/:id/video-processing`           | Agenda vídeo anterior à V4 de forma idempotente, sem reiniciar trabalho existente |
+| `POST /objects/:id/video-processing`           | Agenda o processamento sem reiniciar uma tarefa existente                         |
 | `GET /videos/:id/hls/master.m3u8`              | Playlist principal concluída                                                      |
 | `GET /videos/:id/hls/:quality/playlist.m3u8`   | Playlist de uma qualidade                                                         |
 | `GET /videos/:id/hls/:quality/segment00000.ts` | Segmento de mídia                                                                 |
@@ -246,15 +234,15 @@ npm run test:client
 npm run test:integration
 ```
 
-`test/v4.integration.ts` usa MP4 sintéticos, sem mídia de terceiros, para testar fila real, três qualidades, vídeo sem áudio, ausência de ampliação, MIME/CORS HLS, Range original, limpeza e novas tentativas após entrada inválida. Consulte [a validação da V4](docs/V4-VALIDATION.md) para resultados e regeneração dos arquivos de teste.
+`test/v4.integration.ts` usa MP4 sintéticos, sem mídia de terceiros, para testar fila real, três qualidades, vídeo sem áudio, ausência de ampliação, MIME/CORS HLS, Range original, limpeza e novas tentativas após entrada inválida.
 
 Com API e worker ativos, execute `node scripts/v4-demo.cjs`. Ele cria ou reutiliza um vídeo sintético de seis segundos em `v4-lab-demo`, aguarda o processamento, exibe as URLs do laboratório e da playlist principal e as salva em `.validation/v4-demo.json`. Use vídeos mais longos para explorar limitações de rede.
 
 Referências: [HLS no FFmpeg](https://ffmpeg.org/ffmpeg-formats.html#hls), [novas tentativas no BullMQ](https://docs.bullmq.io/guide/retrying-failing-jobs), [trabalhos paralisados no BullMQ](https://docs.bullmq.io/guide/workers/stalled-jobs) e [API do hls.js](https://hlsjs.video-dev.org/api-docs/hls.js.hls).
 
-## V3: biblioteca de vídeos e Streaming Lab
+## Biblioteca de vídeos e Streaming Lab
 
-A aplicação React em `apps/web/` usa TypeScript estrito, Vite e Tailwind. A API Nest permanece independente em `src/`. A V3 não exige migração própria; o cliente de arquivos da V2 continua disponível.
+A biblioteca de vídeos em `apps/web/` usa React, TypeScript estrito, Vite e Tailwind. A API Nest fica em `src/` e pode ser executada separadamente.
 
 ### Enviar e explorar
 
@@ -271,7 +259,7 @@ O buffer depende do navegador. Um vídeo pequeno local pode já estar completo, 
 
 Falhas de partes interrompem o agendamento, aguardam requisições em andamento e tentam cancelar a sessão. Se a limpeza falhar, seu ID é exibido para repetição manual. Falhas de conclusão preservam o ID para repetir `POST /multipart-uploads/:id/complete` de forma idempotente.
 
-A V3 não oferece retomada persistente: use o cliente V2 para esse fluxo. Não feche a aba durante transferências; uma sessão interrompida pode exigir cancelamento pela API.
+Mantenha a aba aberta durante o envio pela biblioteca. Se a transferência for interrompida, pode ser necessário cancelar a sessão pela API. Para retomar o envio após fechar a aba, use o [cliente de arquivos](#cliente-de-arquivos).
 
 ### Observabilidade
 
@@ -302,9 +290,7 @@ O navegador decide quais bytes precisa. A API valida o intervalo, busca só esse
 
 - **Download completo:** transfere todo o arquivo, normalmente para salvá-lo.
 - **Streaming progressivo com Range:** reproduz um arquivo por trechos; o navegador gerencia contêiner e codecs, sem troca de qualidade.
-- **Streaming adaptativo:** usa variantes, manifestos e segmentos, como HLS/DASH. HLS foi acrescentado na V4.
-
-Veja [a validação da V3](docs/V3-VALIDATION.md) para resultados dos testes e do navegador.
+- **Streaming adaptativo:** usa variantes, manifestos e segmentos, como no HLS.
 
 ## Cliente de arquivos
 
@@ -340,7 +326,7 @@ A execução registrada em 24/09/2026 enviou 40 MiB em três partes, pausou/reto
 
 Nomes de buckets têm 3–63 letras ASCII minúsculas, dígitos ou hífens e começam/terminam com letra ou dígito. IDs são UUIDs. Propriedades JSON/query desconhecidas são rejeitadas. Consulta, download e exclusão sempre respeitam o bucket informado.
 
-O POST legado exige `multipart/form-data`, um campo `file` e `key` opcional. A chave deve ser não vazia, ter até 1024 bytes UTF-8 e não conter caracteres de controle. Nomes de buckets duplicados e chaves repetidas no mesmo bucket retornam `409`; buckets distintos podem usar a mesma chave. Arquivos vazios são aceitos. O tipo vem da requisição, sem inspeção nem garantia de segurança. Downloads usam `Content-Type`, `Content-Length`, `Content-Disposition` seguro como anexo e `X-Content-Type-Options: nosniff`.
+O upload por formulário exige `multipart/form-data`, um campo `file` e `key` opcional. A chave deve ser não vazia, ter até 1024 bytes UTF-8 e não conter caracteres de controle. Nomes de buckets duplicados e chaves repetidas no mesmo bucket retornam `409`; buckets distintos podem usar a mesma chave. Arquivos vazios são aceitos. O tipo vem da requisição, sem inspeção nem garantia de segurança. Downloads usam `Content-Type`, `Content-Length`, `Content-Disposition` seguro como anexo e `X-Content-Type-Options: nosniff`.
 
 Listagens aceitam `page` (padrão 1, máximo 1.000.000), `limit` (padrão 20, máximo 100) e `prefix` opcional sensível a maiúsculas. Prefixos são literais: `%`, `_` e barra invertida são escapados antes da comparação SQL.
 
@@ -419,7 +405,7 @@ Chaves são strings lógicas, nunca caminhos locais. O servidor gera nomes tempo
 
 Downloads anunciam `Accept-Ranges: bytes`. Sem Range, retornam `200` e o objeto completo. `bytes=start-end` ou `bytes=start-` retorna `206` com `Content-Range`, `Content-Length` do trecho, tipo e disposição segura como anexo. O fim é limitado ao tamanho do arquivo.
 
-Intervalos inválidos, impossíveis, por sufixo ou múltiplos retornam `416` e `Content-Range: bytes */TOTAL`. Range em objeto vazio é impossível. Sufixos, intervalos múltiplos, `If-Range` e validadores de cache não fazem parte do contrato implementado na V2.
+Intervalos inválidos, impossíveis, por sufixo ou múltiplos retornam `416` e `Content-Range: bytes */TOTAL`. Range em objeto vazio é impossível. Sufixos, intervalos múltiplos, `If-Range` e validadores de cache não são suportados.
 
 O provedor chama `getPartialObject(start, length)` do MinIO, sem baixar o arquivo inteiro para recortá-lo.
 
@@ -465,7 +451,7 @@ O adaptador encapsula chamadas de baixo nível do MinIO 8.0.7, incluindo `makeRe
 
 As requisições usam bloqueios consultivos transacionais compartilhados por sessão no PostgreSQL e exclusivos por número de parte. Partes distintas rodam em paralelo; envios simultâneos do mesmo número produzem um vencedor e `409` para o outro. Confirmadas são imutáveis e novos envios retornam `409`. Após resposta ambígua, consulte estado e checksum. Partes não confirmadas podem ser reenviadas, sobrescrevendo resíduos nativos com o mesmo número.
 
-Restrições impedem metadados duplicados. Bloqueios funcionam entre processos e são liberados em rollback/desconexão. Cada operação ocupa uma conexão: o pool Prisma limita concorrência. Comece com três partes simultâneas. Esse mecanismo da V2 não depende de worker nem de concessão distribuída de bloqueio.
+Restrições impedem metadados duplicados. Bloqueios funcionam entre processos e são liberados em rollback/desconexão. Cada operação ocupa uma conexão: o pool Prisma limita concorrência. Comece com três partes simultâneas. Esse mecanismo não depende de worker nem de concessão distribuída de bloqueio.
 
 Conclusão e cancelamento adquirem bloqueio exclusivo da sessão e retornam `409` com partes ativas. A conclusão ordena/valida partes, compõe no MinIO e lê o objeto uma vez para calcular SHA-256 completo. Hashes de partes não podem ser concatenados para obtê-lo. Checksum opcional e tamanho total são verificados antes de gravar atomicamente `StorageObject` e `COMPLETED`. Isso acrescenta uma leitura completa. Repetir a conclusão retorna o mesmo objeto; após sua exclusão, `404`.
 
@@ -475,7 +461,7 @@ Se a composição funcionar, mas o commit falhar ou sua confirmação se perder,
 
 | Variável                  | Padrão  | Finalidade                                       |
 | ------------------------- | ------- | ------------------------------------------------ |
-| `MAX_UPLOAD_SIZE`         | 10 MiB  | Upload legado em memória, máximo de 100 MiB      |
+| `MAX_UPLOAD_SIZE`         | 10 MiB  | Upload em memória       , máximo de 100 MiB      |
 | `MAX_STREAM_SIZE`         | 10 GiB  | Limite por objeto, configurável até 5 TiB        |
 | `MULTIPART_MIN_PART_SIZE` | 5 MiB   | Mínimo MinIO para partes não finais              |
 | `MULTIPART_MAX_PART_SIZE` | 64 MiB  | Disco temporário por requisição, até 5 GiB       |
@@ -492,7 +478,7 @@ FROM "MultipartUpload"
 WHERE status = 'PENDING' AND "createdAt" < now() - interval '1 day';
 ```
 
-Não apague registros diretamente: isso deixa partes órfãs. Sessões pendentes impedem exclusão do bucket. Após excluir objetos e concluir/cancelar sessões, a exclusão do bucket remove seu histórico terminal atomicamente. Interrupções antes de confirmar metadados iniciais e uploads simples incompletos podem exigir limpeza manual no MinIO. O multipart V2 não tem agendador/outbox/reconciliação automática; a outbox V4 é específica de vídeos.
+Não apague registros diretamente: isso deixa partes órfãs. Sessões pendentes impedem exclusão do bucket. Após excluir objetos e concluir/cancelar sessões, a exclusão do bucket remove seu histórico terminal atomicamente. Interrupções antes de confirmar metadados iniciais e uploads simples incompletos podem exigir limpeza manual no MinIO. Uploads multipart não têm agendamento nem reconciliação automática. A outbox atende apenas ao processamento de vídeos.
 
 ## Consistência e falhas de armazenamento
 
@@ -500,13 +486,11 @@ O upload valida bucket/chave, gera chave física exclusiva, calcula hash, grava 
 
 A exclusão remove bytes antes dos metadados. Falha no armazenamento preserva metadados. Falha posterior no banco pode deixar referência temporária a bytes ausentes; repetir DELETE conclui, pois MinIO remove de forma idempotente. Exclusões concorrentes bem-sucedidas são toleradas. Nova requisição para objeto desconhecido retorna `404`.
 
-Não existe transação distribuída entre banco e armazenamento. Interrupção entre gravação e inserção pode deixar órfão; perda da confirmação de commit torna a compensação ambígua. Essas limitações do armazenamento básico são distintas da fila/outbox de vídeos da V4.
+Não existe transação distribuída entre banco e armazenamento. Interrupção entre gravação e inserção pode deixar órfão; perda da confirmação de commit torna a compensação ambígua. Essas limitações do armazenamento básico são distintas das falhas na fila e na outbox de vídeos.
 
 ## Testes e validação
 
-Consulte [V1](docs/VALIDATION.md), [V2](docs/V2-VALIDATION.md), [V3](docs/V3-VALIDATION.md) e [V4](docs/V4-VALIDATION.md) para execuções registradas, cobertura, configuração e limitações, incluindo avisos moderados registrados na cadeia de dependências do SDK MinIO.
-
-Os testes iniciais de serviços/configuração foram escritos e executados em falha antes da implementação; depois vieram contratos HTTP e integração real.
+Execute os comandos abaixo na raiz do projeto para verificar a API, o cliente de arquivos e a biblioteca de vídeos.
 
 ```sh
 npm test
@@ -522,7 +506,7 @@ Testes unitários e de contrato não exigem banco/MinIO ativos. Simulam `Storage
 
 Os oito testes de transferência do cliente cobrem paralelismo, pausa/retomada, confirmações ambíguas, conteúdo divergente, falhas de armazenamento, backpressure em disco, download truncado e cancelamento. Testes HTTP verificam arquivos estáticos, redirecionamento e configuração pública sem credenciais.
 
-Na V5, execute as integrações em uma pilha descartável, com migrações, Redis e worker independente. Ela não lê as credenciais do `.env` da aplicação:
+Execute os testes de integração em uma pilha descartável, com migrações, Redis e worker independente. Ela não lê as credenciais do `.env` da aplicação:
 
 ```sh
 docker compose -f compose.test.yaml build
@@ -548,4 +532,4 @@ Testa upload direto, download completo, Range de 1000 bytes, multipart fora de o
 
 ## Limites de escopo
 
-A V4 inclui HLS, FFmpeg, qualidade adaptativa, filas, Redis e worker independente. A V5 acrescenta preparação para produção, imagens Docker e CI para PRs. DASH, miniaturas, autenticação/RBAC, usuários, URLs pré-assinadas, AWS S3 e deploy automatizado permanecem fora do escopo. A implantação real depende da configuração dos serviços externos descrita no [guia da V5](docs/V5-DEPLOYMENT.md).
+O projeto não inclui DASH, miniaturas, autenticação, controle de acesso por função (RBAC), gestão de usuários, URLs pré-assinadas, integração com AWS S3 ou implantação automatizada. Para executar em produção, configure os serviços externos indicados em [compose.prod.yaml](compose.prod.yaml) e [.env.production.example](.env.production.example).
