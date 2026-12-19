@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Mini S3 · Arquivos</title>
+    <link rel="stylesheet" href="/client/app.css" />
+    <script type="module" src="/client/app.js"></script>
+  </head>
+  <body>
+    <main>
+      <header class="topbar">
+        <a class="brand" href="/client/" aria-label="Mini S3, início"
+          ><span class="brand-icon" aria-hidden="true">↥</span> mini s3
+          <span class="badge">LOCAL</span></a
+        >
+        <a class="quiet-link" href="/docs" target="_blank" rel="noreferrer"
+          >API ↗</a
+        >
+      </header>
+
+      <section class="intro">
+        <p class="eyebrow">ARQUIVOS, SEM COMPLICAÇÃO</p>
+        <h1>Do seu computador<br />para o seu storage.</h1>
+        <p class="muted">
+          Envie em partes. Retome quando precisar. Baixe quando quiser.
+        </p>
+      </section>
+
+      <div
+        id="notice"
+        class="notice"
+        role="status"
+        aria-live="polite"
+        hidden
+      ></div>
+      <section class="panel" aria-labelledby="upload-title">
+        <div class="section-heading">
+          <h2 id="upload-title">Enviar arquivo</h2>
+          <span id="connection" class="muted small">Conectando…</span>
+        </div>
+        <div class="bucket-row">
+          <div class="field">
+            <label for="bucket">Destino</label
+            ><select id="bucket" disabled>
+              <option>Carregando buckets…</option>
+            </select>
+          </div>
+          <button
+            id="new-bucket"
+            class="button secondary"
+            type="button"
+            disabled
+          >
+            + Novo bucket
+          </button>
+        </div>
+        <form id="bucket-form" class="bucket-form" hidden>
+          <label class="sr-only" for="bucket-name">Nome do novo bucket</label>
+          <input
+            id="bucket-name"
+            placeholder="ex.: meus-arquivos"
+            minlength="3"
+            maxlength="63"
+            pattern="[a-z0-9][a-z0-9-]{1,61}[a-z0-9]"
+            required
+          />
+          <button class="button" type="submit">Criar</button>
+          <button id="close-bucket" class="button text" type="button">
+            Cancelar
+          </button>
+        </form>
+
+        <label class="dropzone" id="dropzone" for="file">
+          <span class="file-icon" aria-hidden="true">↥</span>
+          <strong id="file-label">Escolha um arquivo ou arraste aqui</strong>
+          <span id="file-description" class="muted small"
+            >O arquivo é enviado em partes, sem carregar tudo na memória.</span
+          >
+          <span class="choose-label">Selecionar arquivo</span>
+          <input id="file" type="file" disabled />
+        </label>
+        <div id="resume-hint" class="resume-hint" hidden></div>
+        <div class="upload-actions">
+          <span id="upload-plan" class="muted small"
+            >Selecione um destino e um arquivo.</span
+          ><button id="upload" class="button" disabled>
+            Enviar arquivo <span aria-hidden="true">↗</span>
+          </button>
+        </div>
+
+        <section
+          id="upload-progress"
+          class="transfer"
+          aria-label="Progresso do upload"
+          hidden
+        >
+          <div class="progress-heading">
+            <strong id="upload-status" role="status" aria-live="polite"
+              >Preparando…</strong
+            ><span id="upload-percent" class="percentage">0%</span>
+          </div>
+          <progress
+            id="upload-bar"
+            max="100"
+            value="0"
+            aria-label="Bytes enviados"
+          >
+            0%
+          </progress>
+          <div class="stats">
+            <span id="upload-bytes">0 B</span><span id="upload-rate">—</span>
+          </div>
+          <div class="confirmed-row">
+            <span id="confirmed-label">Nenhuma parte confirmada</span
+            ><span id="confirmed-percent">0%</span>
+          </div>
+          <progress
+            id="confirmed-bar"
+            class="confirmed"
+            max="100"
+            value="0"
+            aria-label="Bytes confirmados pelo servidor"
+          >
+            0%
+          </progress>
+          <p id="upload-detail" class="muted small">
+            A confirmação acontece após a gravação de cada parte.
+          </p>
+          <div class="transfer-actions">
+            <button id="pause" class="button secondary" hidden>Pausar</button
+            ><button id="cancel-upload" class="button text" hidden>
+              Cancelar upload
+            </button>
+          </div>
+        </section>
+      </section>
+
+      <section class="panel library" aria-labelledby="files-title">
+        <div class="section-heading">
+          <div>
+            <h2 id="files-title">Seus arquivos</h2>
+            <p id="files-summary" class="muted small">
+              Arquivos do destino selecionado.
+            </p>
+          </div>
+          <button id="refresh" class="button text" disabled>Atualizar ↻</button>
+        </div>
+        <section
+          id="download-progress"
+          class="transfer download-transfer"
+          aria-label="Progresso do download"
+          hidden
+        >
+          <div class="progress-heading">
+            <strong id="download-status" role="status" aria-live="polite"
+              >Baixando…</strong
+            ><span id="download-percent" class="percentage">0%</span>
+          </div>
+          <progress
+            id="download-bar"
+            max="100"
+            value="0"
+            aria-label="Bytes gravados no download"
+          >
+            0%
+          </progress>
+          <div class="stats">
+            <span id="download-bytes">0 B</span
+            ><span id="download-rate">—</span>
+          </div>
+          <button id="cancel-download" class="button text">
+            Cancelar download
+          </button>
+        </section>
+        <div id="file-list" class="file-list">
+          <p class="empty">Seus arquivos aparecerão aqui.</p>
+        </div>
+        <div class="pagination">
+          <button id="previous" class="button text" disabled>← Anterior</button
+          ><span id="page" class="muted small">Página 1</span
+          ><button id="next" class="button text" disabled>Próxima →</button>
+        </div>
+      </section>
+      <footer>
+        Mini S3 · Upload retomável, armazenamento local.<span
+          id="download-support"
+        ></span>
+      </footer>
+    </main>
+  </body>
+</html>

@@ -1,0 +1,97 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Bucket {
+  id        String            @id @default(uuid()) @db.Uuid
+  name      String            @unique @db.VarChar(63)
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+  objects   StorageObject[]
+  uploads   MultipartUpload[]
+}
+
+model StorageObject {
+  id           String   @id @default(uuid()) @db.Uuid
+  bucketId     String   @db.Uuid
+  key          String   @db.VarChar(1024)
+  originalName String   @db.VarChar(255)
+  contentType  String   @db.VarChar(255)
+  size         BigInt
+  storageKey   String   @unique
+  checksum     String   @db.Char(64)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  bucket       Bucket   @relation(fields: [bucketId], references: [id], onDelete: Restrict)
+  videoProcessing VideoProcessing?
+
+  @@unique([bucketId, key])
+  @@index([bucketId, createdAt, id])
+}
+
+enum VideoProcessingStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+model VideoProcessing {
+  objectId String @id @db.Uuid
+  object StorageObject @relation(fields: [objectId], references: [id], onDelete: Cascade)
+  status VideoProcessingStatus @default(PENDING)
+  startedAt DateTime?
+  completedAt DateTime?
+  error String?
+  attempts Int @default(0)
+  metadata Json?
+  renditions Json @default("[]")
+  artifacts Json @default("[]")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status, createdAt])
+}
+
+enum UploadStatus {
+  PENDING
+  COMPLETED
+  ABORTED
+}
+
+model MultipartUpload {
+  id              String                @id @default(uuid()) @db.Uuid
+  bucketId        String                @db.Uuid
+  bucket          Bucket                @relation(fields: [bucketId], references: [id], onDelete: Restrict)
+  key             String                @db.VarChar(1024)
+  storageKey      String                @unique
+  storageUploadId String
+  status          UploadStatus          @default(PENDING)
+  contentType     String                @db.VarChar(255)
+  originalName    String                @db.VarChar(255)
+  expectedParts   Int
+  checksum        String?               @db.Char(64)
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+  completedAt     DateTime?
+  parts           MultipartUploadPart[]
+
+  @@index([bucketId, status, createdAt])
+}
+
+model MultipartUploadPart {
+  uploadId   String          @db.Uuid
+  upload     MultipartUpload @relation(fields: [uploadId], references: [id], onDelete: Cascade)
+  partNumber Int
+  size       BigInt
+  etag       String
+  checksum   String          @db.Char(64)
+  createdAt  DateTime        @default(now())
+
+  @@id([uploadId, partNumber])
+}

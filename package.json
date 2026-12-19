@@ -1,0 +1,73 @@
+{
+  "name": "mini-s3",
+  "version": "4.0.0",
+  "private": true,
+  "description": "A small object storage API with PostgreSQL metadata and MinIO binaries",
+  "engines": {
+    "node": ">=20.15.0"
+  },
+  "scripts": {
+    "web:dev": "npm run dev --prefix apps/web",
+    "web:build": "npm run build --prefix apps/web",
+    "web:test": "npm run test --prefix apps/web",
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/main.js",
+    "start:dev": "ts-node-dev --respawn --transpile-only src/main.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "jest --runInBand",
+    "test:coverage": "jest --runInBand --coverage",
+    "test:integration": "jest --config jest.integration.config.cjs --runInBand",
+    "test:large": "node scripts/large-file-check.cjs",
+    "test:client": "node --test test/client.test.cjs",
+    "prisma:generate": "prisma generate",
+    "prisma:migrate": "prisma migrate deploy",
+    "prisma:dev": "prisma migrate dev",
+    "format": "prettier --write src test prisma *.json *.cjs *.md compose.yaml",
+    "worker": "node dist/worker.js",
+    "worker:dev": "ts-node-dev --respawn --transpile-only src/worker.ts",
+    "lint": "eslint src test apps/web/src apps/web/vite.config.ts scripts/production-smoke.cjs",
+    "test:docker": "docker compose -f compose.test.yaml run --build --rm tests"
+  },
+  "dependencies": {
+    "@nestjs/common": "11.2.5",
+    "@nestjs/core": "11.2.5",
+    "@nestjs/platform-express": "11.2.5",
+    "@nestjs/swagger": "^11.0.0",
+    "@prisma/client": "6.19.3",
+    "bullmq": "^6.3.8",
+    "class-transformer": "^0.5.1",
+    "class-validator": "^0.14.2",
+    "content-disposition": "^1.0.0",
+    "dotenv": "^16.6.1",
+    "express": "5.2.1",
+    "ioredis": "^6.0.0",
+    "minio": "8.0.7",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
+    "zod": "^3.25.0"
+  },
+  "overrides": {
+    "multer": "2.3.0",
+    "deepmerge-ts": "^8.0.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "@nestjs/testing": "11.2.5",
+    "@types/content-disposition": "^0.5.9",
+    "@types/express": "^5.0.0",
+    "@types/jest": "^29.5.14",
+    "@types/multer": "^2.0.0",
+    "@types/node": "^20.19.0",
+    "@types/supertest": "^6.0.3",
+    "eslint": "^9.39.5",
+    "globals": "^16.5.0",
+    "jest": "^29.7.0",
+    "prettier": "^3.6.0",
+    "prisma": "6.19.3",
+    "supertest": "^7.1.0",
+    "ts-jest": "^29.4.0",
+    "ts-node-dev": "^2.0.0",
+    "typescript": "^5.9.0",
+    "typescript-eslint": "^8.71.1"
+  }
+}

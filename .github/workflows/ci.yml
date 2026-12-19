@@ -1,0 +1,49 @@
+name: CI
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/web/package-lock.json
+      - run: npm ci
+      - run: npm ci --prefix apps/web
+      - run: npm run prisma:generate
+      - run: npm run typecheck
+      - run: npm run typecheck --prefix apps/web
+      - run: npm run lint
+      - run: npm test
+      - run: npm run test:client
+      - run: npm run web:test
+      - run: npm run build
+      - run: npm run web:build
+  integration:
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build application and isolated test services
+        run: docker compose -f compose.test.yaml build
+      - name: Integration V1–V4 and production proxy smoke
+        run: docker compose -f compose.test.yaml run --rm tests
+      - name: Service logs
+        if: failure()
+        run: docker compose -f compose.test.yaml logs --no-color --tail=150
+      - name: Remove disposable test services
+        if: always()
+        run: docker compose -f compose.test.yaml down --volumes --remove-orphans
